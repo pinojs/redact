@@ -364,7 +364,38 @@ function buildPathStructure (pathsToClone) {
       current = current.get(part)
     }
   }
+  normalizeWildcards(pathStructure)
   return pathStructure
+}
+
+// Copies every branch of `source` into `target`, creating nodes as needed.
+function mergeInto (target, source) {
+  for (const [key, child] of source) {
+    let next = target.get(key)
+    if (next === undefined) {
+      next = new Map()
+      target.set(key, next)
+    }
+    mergeInto(next, child)
+  }
+}
+
+// A key that has both a literal branch and a '*' branch must follow both, so
+// the literal branch gets a copy of everything under '*'. Without this,
+// selectiveClone follows only the literal branch and leaves the '*' paths
+// pointing at the caller's original objects, which then get censored in place.
+function normalizeWildcards (node) {
+  const wildcard = node.get('*')
+  if (wildcard !== undefined) {
+    for (const [key, child] of node) {
+      if (key !== '*') {
+        mergeInto(child, wildcard)
+      }
+    }
+  }
+  for (const child of node.values()) {
+    normalizeWildcards(child)
+  }
 }
 
 function selectiveClone (obj, pathStructure) {
