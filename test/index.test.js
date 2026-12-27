@@ -181,6 +181,25 @@ test('censor function', () => {
   assert.strictEqual(parsed.secret, 'REDACTED:secret')
 })
 
+test('reuses configured paths without caching dynamic censor results', () => {
+  const obj = { user: { password: 'secret' }, tokens: ['first', 'second'] }
+  let calls = 0
+  const redact = slowRedact({
+    paths: ['user.password', 'tokens.*'],
+    censor: (value, path) => `${++calls}:${path.join('.')}:${value}`
+  })
+
+  const first = JSON.parse(redact(obj))
+  const second = JSON.parse(redact(obj))
+
+  assert.strictEqual(first.user.password, '1:user.password:secret')
+  assert.strictEqual(first.tokens[0], '2:tokens.0:first')
+  assert.strictEqual(second.user.password, '4:user.password:secret')
+  assert.strictEqual(second.tokens[1], '6:tokens.1:second')
+  assert.strictEqual(obj.user.password, 'secret')
+  assert.deepStrictEqual(obj.tokens, ['first', 'second'])
+})
+
 test('custom serialize function', () => {
   const obj = { secret: 'hidden', public: 'data' }
   const redact = slowRedact({

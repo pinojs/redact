@@ -196,11 +196,9 @@ function getValue (obj, parts) {
   return current
 }
 
-function redactPaths (obj, paths, censor, remove = false) {
-  for (const path of paths) {
-    const parts = parsePath(path)
-
-    if (parts.includes('*')) {
+function redactPaths (obj, compiledPaths, censor, remove = false) {
+  for (const { path, parts, hasWildcard } of compiledPaths) {
+    if (hasWildcard) {
       redactWildcardPath(obj, parts, censor, path, remove)
     } else {
       if (remove) {
@@ -346,15 +344,21 @@ function redactIntermediateWildcard (obj, parts, censor, wildcardIndex, original
   }
 }
 
-function buildPathStructure (pathsToClone) {
-  if (pathsToClone.length === 0) {
+function compilePaths (paths) {
+  return paths.map(path => {
+    const parts = parsePath(path)
+    return { path, parts, hasWildcard: parts.includes('*') }
+  })
+}
+
+function buildPathStructure (compiledPaths) {
+  if (compiledPaths.length === 0) {
     return null // No paths to redact
   }
 
   // Parse all paths and organize by depth
   const pathStructure = new Map()
-  for (const path of pathsToClone) {
-    const parts = parsePath(path)
+  for (const { parts } of compiledPaths) {
     let current = pathStructure
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i]
@@ -487,8 +491,9 @@ function slowRedact (options = {}) {
   // Validate paths upfront to match fast-redact behavior
   validatePaths(paths)
 
-  // Build path structure once during setup, not on every call
-  const pathStructure = buildPathStructure(paths)
+  // Parse paths once during setup and reuse them for cloning and redaction.
+  const compiledPaths = compilePaths(paths)
+  const pathStructure = buildPathStructure(compiledPaths)
 
   return function redact (obj) {
     if (strict && (obj === null || typeof obj !== 'object')) {
@@ -509,7 +514,7 @@ function slowRedact (options = {}) {
       actualCensor = censor
     }
 
-    redactPaths(cloned, paths, actualCensor, remove)
+    redactPaths(cloned, compiledPaths, actualCensor, remove)
 
     if (serialize === false) {
       cloned.restore = function () {
